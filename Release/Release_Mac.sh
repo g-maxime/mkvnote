@@ -45,9 +45,6 @@ rm -fr "${release_directory}/mkvnote_ROOT"
 rm -fr "${release_directory}/mkvnote.app"
 rm -f "${release_directory}/mkvnote_${version}_Mac.dmg"
 
-rm -f "${release_directory}/mkvnote.entitlements"
-rm -f "${release_directory}/mkvnote.Info.plist"
-
 mkdir -p "${release_directory}"/mkvnote_ROOT/usr/local/{bin,lib/mkvnote/{bin,app}}
 mkdir -p "${release_directory}"/mkvnote_ROOT/Applications
 
@@ -147,44 +144,6 @@ popd
 
 #-----------------------------------------------------------------------
 # Assemble .app bundle
-cat - > "${release_directory}/mkvnote.entitlements" << 'EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>com.apple.security.cs.disable-library-validation</key>
-    <true/>
-</dict>
-</plist>
-EOF
-
-cat - > "${release_directory}/mkvnote.Info.plist" << 'EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDisplayName</key>
-    <string>mkvnote</string>
-    <key>CFBundleExecutable</key>
-    <string>mkvnote-gui</string>
-    <key>CFBundleIdentifier</key>
-    <string>com.github.amiaopensource.mkvnote</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>mkvnote</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>${version}</string>
-    <key>CFBundleVersion</key>
-    <string>${version}</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>11.0</string>
-</dict>
-</plist>
-EOF
-
 pushd "${release_directory}/"
     app_contents="mkvnote.app/Contents"
 
@@ -192,7 +151,7 @@ pushd "${release_directory}/"
     mkdir -p "${app_contents}/Resources"
 
     mv mkvnote_ROOT/usr/local/bin/mkvnote-gui "${app_contents}/MacOS/mkvnote-gui"
-    cp -a mkvnote.Info.plist "${app_contents}/Info.plist"
+    cp -a "${release_directory}/../Project/Mac/Info.plist" "${app_contents}/Info.plist"
 popd
 
 #-----------------------------------------------------------------------
@@ -201,12 +160,12 @@ pushd "${release_directory}/"
     if [ -n "${MACOS_CODESIGN_IDENTITY}" ] ; then
         find "mkvnote_ROOT" -path "mkvnote_ROOT/usr/local/lib/mkvnote/app" -prune -o -type f -print0 | while IFS= read -r -d '' f ; do
             if file "${f}" | grep -q 'Mach-O.*\(executable\|dynamically linked shared library\|bundle\)' ; then
-                codesign --force --options runtime --timestamp --entitlements mkvnote.entitlements --sign "Developer ID Application: ${MACOS_CODESIGN_IDENTITY}" "${f}"
+                codesign --force --options runtime --timestamp --entitlements "${release_directory}/../Project/Mac/mkvnote.entitlements" --sign "Developer ID Application: ${MACOS_CODESIGN_IDENTITY}" "${f}"
             fi
         done
 
-        codesign --force --options runtime --timestamp --entitlements mkvnote.entitlements --sign "Developer ID Application: ${MACOS_CODESIGN_IDENTITY}" "mkvnote.app"/Contents/MacOS/mkvnote-gui
-        codesign --force --options runtime --timestamp --entitlements mkvnote.entitlements --sign "Developer ID Application: ${MACOS_CODESIGN_IDENTITY}" "mkvnote.app"
+        codesign --force --options runtime --timestamp --entitlements "${release_directory}/../Project/Mac/mkvnote.entitlements" --sign "Developer ID Application: ${MACOS_CODESIGN_IDENTITY}" "mkvnote.app"/Contents/MacOS/mkvnote-gui
+        codesign --force --options runtime --timestamp --entitlements "${release_directory}/../Project/Mac/mkvnote.entitlements" --sign "Developer ID Application: ${MACOS_CODESIGN_IDENTITY}" "mkvnote.app"
     fi
 popd
 
@@ -234,34 +193,13 @@ pushd "${release_directory}/"
     trap "rm -rf ${tmp_path}" EXIT
 
     tmp_files="tmp-mkvnote"
-    tmp_dmg="tmp-mkvnote.dmg"
 
-    mkdir -p "${tmp_path}/${tmp_files}"
+    cp -R "${release_directory}/../Project/Mac/Skel" "${tmp_path}/${tmp_files}"
     cp -a "mkvnote.pkg" "${tmp_path}/${tmp_files}/"
+    mkdir -p "${tmp_path}/${tmp_files}/.background"
+    cp "${release_directory}/../Project/Mac/Logo_White.icns" "${tmp_path}/${tmp_files}/.background/"
 
-    hdiutil create "${tmp_path}/${tmp_dmg}" -ov -fs HFS+ -format UDRW -volname "mkvnote" -srcfolder "${tmp_path}/${tmp_files}"
-    hdiutil attach -readwrite -noverify "${tmp_path}/${tmp_dmg}"
-
-    sleep 1
-
-    echo '
-        tell application "Finder"
-            tell disk "mkvnote"
-                open
-                set current view of container window to icon view
-                set toolbar visible of container window to false
-                set the bounds of container window to {400, 100, 950, 600}
-                set viewOptions to the icon view options of container window
-                set arrangement of viewOptions to not arranged
-                set icon size of viewOptions to 72
-                set position of item "mkvnote.pkg" of container window to {125, 175}
-                close
-            end tell
-        end tell
-    ' | osascript
-
-    hdiutil detach "/Volumes/mkvnote"
-    hdiutil convert "${tmp_path}/${tmp_dmg}" -format UDBZ -o "mkvnote_${version}_Mac.dmg"
+    hdiutil create "mkvnote_${version}_Mac.dmg" -ov -fs HFS+ -format UDBZ -volname "mkvnote" -srcfolder "${tmp_path}/${tmp_files}"
 popd
 
 #-----------------------------------------------------------------------
