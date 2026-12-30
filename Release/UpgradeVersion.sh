@@ -35,6 +35,7 @@ files_dot=(
     "${release_directory}/../mkvnote"
     "${release_directory}/../main.cpp"
     "${release_directory}/../mainwindow.cpp"
+    "${release_directory}/../Project/Mac/Info.plist"
 )
 
 for file in "${files_dot[@]}"; do
